@@ -92,6 +92,60 @@ def test_end_comments(write_read, single, helpers):
     assert helpers.allclose(parameters_ref, parameters)
 
 
+@pytest.mark.parametrize("end_comments", [True, False])
+def test_meta(write_read, end_comments, helpers):
+    parameters_ref = {
+        "meta": {
+            "modeller": helpers.random_string(20),
+            "project": "site X: phase 2",  # colon in value
+            "date": "2026-12-04",
+            "empty": "",
+        },
+    }
+    if end_comments:
+        parameters_ref["end_comments"] = [helpers.random_string(80) for _ in range(3)]
+
+    parameters = write_read(parameters_ref)
+    assert helpers.allclose(parameters_ref, parameters)
+
+
+@pytest.mark.parametrize("record, error", [
+    ("modeller: X", None),
+    ("no colon here", toughio.core.ReadError),
+])
+def test_meta_before_endcy(write_read, record, error, helpers):
+    if write_read.file_format == "json":
+        pytest.skip("TOUGH format only")
+
+    kws = {"file_format": write_read.file_format, "free_format": write_read.free_format}
+    filename = helpers.tempdir("INFILE")
+    toughio.write_input(filename, {"times": [1.0, 2.0]}, **kws)
+
+    # Hand-edited file: META block before ENDCY
+    with open(filename) as f:
+        content = f.read()
+    with open(filename, "w") as f:
+        f.write(content.replace("ENDCY", f"META\n{record}\n\nENDCY"))
+
+    if error:
+        with pytest.raises(error):
+            toughio.read_input(filename, **kws)
+
+    else:
+        parameters = toughio.read_input(filename, **kws)
+        assert parameters["meta"] == {"modeller": "X"}
+        assert helpers.allclose(parameters["times"], [1.0, 2.0])
+
+
+@pytest.mark.parametrize("key", ["a:b", "a\nb", ""])
+def test_meta_invalid_key(write_read, key, helpers):
+    if write_read.file_format == "json":
+        pytest.skip("TOUGH format only")
+
+    with pytest.raises(ValueError):
+        write_read({"meta": {key: "value"}})
+
+
 @pytest.mark.parametrize("t_steps,num_pvars", [
     (lambda: np.random.rand(), 4),
     (lambda: np.random.rand(np.random.randint(100) + 1), 4),
