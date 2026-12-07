@@ -1,9 +1,13 @@
 """Pre- and post-processing Python library for TOUGH."""
 
-from . import _cli, meshmaker, properties
-from .__about__ import __version__
+from . import (
+    meshmaker as meshmaker,
+    properties as properties,
+    _typing as typing,
+)
+from .__about__ import __version__ as __version__
 from ._io import *
-from ._run import run
+from ._run import run as run
 from .core import *
 from .legacy import *
 from .utils import *
