@@ -6,6 +6,7 @@ import pytest
 
 import toughio
 
+
 write_read = lambda output, writer_kws, reader_kws: helpers.write_read(
     "output",
     output,
@@ -32,7 +33,7 @@ def test_output_eleme(filename, filename_ref, file_format):
     outputs = toughio.read_output(filename)
 
     filename = os.path.join(this_dir, "support_files", "outputs", filename_ref)
-    save = toughio.read_output(filename)
+    save = toughio.read_output(filename, time_steps=0)
 
     assert len(outputs) == 5
 
@@ -143,7 +144,7 @@ def test_output_time_steps(filename):
 def test_save():
     this_dir = os.path.dirname(os.path.abspath(__file__))
     filename = os.path.join(this_dir, "support_files", "outputs", "SAVE.out")
-    save = toughio.read_output(filename)
+    save = toughio.read_output(filename, time_steps=0)
 
     x_ref = [6.35804123e05, 1.42894499e02, 9.91868799e-01]
     assert helpers.allclose(
