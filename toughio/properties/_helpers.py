@@ -1,10 +1,60 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
-from numpy.typing import ArrayLike
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Literal
+
+    from numpy.typing import ArrayLike, NDArray
+
+
+def compressibility(
+    pressure: ArrayLike,
+    density: Literal["brine", "water"] | Callable = "water",
+    eps: float = 100.0,
+    *args,
+    **kwargs,
+) -> NDArray:
+    """
+    Calculate the isothermal compressibility.
+
+    Parameters
+    ----------
+    pressure : ArrayLike
+        Pressure(s) (in Pa).
+    density : {'brine', 'water'} | Callable, default 'water'
+        Density function or identifier.
+    eps : float, default 100.0
+        Pressure increment for numerical derivative (in Pa).
+    *args, **kwargs
+        Additional arguments for the density function.
+
+    Returns
+    -------
+    NDArray
+        Isothermal compressibility (in 1/Pa).
+
+    """
+    from . import brine, water
+
+    if isinstance(density, str):
+        if density == "brine":
+            density = brine.density
+
+        elif density == "water":
+            density = water.density
+
+        else:
+            raise ValueError(f"invalid density function '{density}'")
+
+    pressure = np.asanyarray(pressure)
+    rho = lambda p: density(*args, pressure=p, **kwargs)
+    drhodP = (rho(pressure + eps) - rho(pressure - eps)) / (2.0 * eps)
+
+    return drhodP / rho(pressure)
 
 
 def conductivity_to_permeability(
@@ -12,7 +62,7 @@ def conductivity_to_permeability(
     temperature: ArrayLike = 25.0,
     pressure: ArrayLike = 101325.0,
     gravity: ArrayLike = 9.80665,
-) -> ArrayLike:
+) -> NDArray:
     """
     Convert hydraulic conductivity to intrinsic permeability.
 
@@ -29,12 +79,13 @@ def conductivity_to_permeability(
 
     Returns
     -------
-    ArrayLike
+    NDArray
         Intrinsic permeability (in m²).
 
     """
     from .water import density, viscosity
 
+    conductivity = np.asanyarray(conductivity)
     rho = density(temperature, pressure)
     eta = viscosity(temperature, pressure)
 
@@ -47,7 +98,7 @@ def thermal_expansion_coefficient(
     eps: float = 1.0e-8,
     *args,
     **kwargs,
-) -> ArrayLike:
+) -> NDArray:
     """
     Calculate the coefficient(s) of thermal expansion.
 
@@ -66,7 +117,7 @@ def thermal_expansion_coefficient(
 
     Returns
     -------
-    ArrayLike
+    NDArray
         Coefficient(s) of thermal expansion (in 1/°C).
 
     """
