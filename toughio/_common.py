@@ -1,16 +1,35 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from io import TextIOWrapper
-from typing import Any, Literal, Optional, TextIO
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
 
-def str2format(fmt: str) -> Sequence[str]:
-    """Convert a string to a list of formats."""
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator, Mapping, MutableMapping, Sequence
+    from typing import IO, Any, BinaryIO, Literal, TextIO, TypeGuard
+
+    from numpy.typing import NDArray
+
+
+def str2format(fmt: str) -> list[str]:
+    """
+    Convert comma-separated format tokens to Python format strings.
+
+    Parameters
+    ----------
+    fmt : str
+        Comma-separated field widths and type codes.
+
+    Returns
+    -------
+    list of str
+        Python format strings for the fields.
+
+    """
     token_to_format = {
         "s": "",
         "S": "",
@@ -32,7 +51,20 @@ def str2format(fmt: str) -> Sequence[str]:
 
 
 def get_label_length(label: str) -> int:
-    """Get length of cell label."""
+    """
+    Get the length of a cell label.
+
+    Parameters
+    ----------
+    label : str
+        String beginning with a cell label.
+
+    Returns
+    -------
+    int
+        Label length, from 5 to 9 characters.
+
+    """
     label_length = 5
     while label_length < len(label) and label[label_length].isdigit():
         label_length += 1
@@ -42,14 +74,30 @@ def get_label_length(label: str) -> int:
 
 def register_format(
     fmt: str,
-    ext_to_fmt: dict,
-    reader_map: dict,
-    writer_map: dict,
+    ext_to_fmt: MutableMapping[str, str],
+    reader_map: MutableMapping[str, Callable[..., Any]],
+    writer_map: MutableMapping[str, Callable[..., Any]],
     extensions: Sequence[str],
-    reader: Optional[Callable] = None,
-    writer: Optional[Callable] = None,
+    reader: Callable[..., Any] | None = None,
+    writer: Callable[..., Any] | None = None,
 ) -> None:
-    """Register a new format."""
+    """
+    Register a format and its reader and writer.
+
+    Parameters
+    ----------
+    fmt : str
+        Format name.
+    ext_to_fmt : mutable mapping of str to str
+        Mapping of file extensions to format names, updated in place.
+    reader_map, writer_map : mutable mapping of str to callable
+        Registries updated with the supplied reader and writer.
+    extensions : sequence of str
+        File extensions to associate with the format.
+    reader, writer : callable, optional
+        Reader and writer to register, respectively.
+
+    """
     for ext in extensions:
         ext_to_fmt[ext] = fmt
 
@@ -61,11 +109,28 @@ def register_format(
 
 
 def filetype_from_filename(
-    filename: str,
-    ext_to_fmt: dict,
+    filename: str | os.PathLike[str] | TextIOWrapper,
+    ext_to_fmt: Mapping[str, str],
     default: str = "",
 ) -> str:
-    """Determine file type from its extension."""
+    """
+    Determine the file type from a filename extension.
+
+    Parameters
+    ----------
+    filename : str | PathLike | TextIOWrapper
+        File path or open text file.
+    ext_to_fmt : mapping of str to str
+        Mapping of lowercase extensions to format names.
+    default : str, optional
+        Format returned for an unknown extension or an open text file.
+
+    Returns
+    -------
+    str
+        Matched format or the default.
+
+    """
     if not isinstance(filename, TextIOWrapper):
         ext = os.path.splitext(filename)[1].lower()
 
@@ -75,13 +140,52 @@ def filetype_from_filename(
         return default
 
 
+@overload
 @contextmanager
 def open_file(
     path_or_buffer: str | os.PathLike | TextIO, mode: Literal["r", "w"]
-) -> Iterator[TextIO]:
-    """Open file or buffer."""
+) -> Generator[TextIO, None, None]: ...
 
-    def is_buffer(obj: Any, mode: Literal["r", "w"]) -> bool:
+
+@overload
+@contextmanager
+def open_file(
+    path_or_buffer: str | os.PathLike | BinaryIO, mode: Literal["rb", "wb"]
+) -> Generator[BinaryIO, None, None]: ...
+
+
+@overload
+@contextmanager
+def open_file(
+    path_or_buffer: str | os.PathLike | TextIO | BinaryIO, mode: str
+) -> Generator[TextIO | BinaryIO, None, None]: ...
+
+
+@contextmanager
+def open_file(
+    path_or_buffer: str | os.PathLike | TextIO | BinaryIO, mode: str
+) -> Generator[IO[Any], None, None]:
+    """
+    Open a path or use an existing file buffer.
+
+    Parameters
+    ----------
+    path_or_buffer : str | PathLike | file object
+        File path or buffer compatible with the requested mode.
+    mode : str
+        File opening mode.
+
+    Yields
+    ------
+    file object
+        Opened file or the supplied buffer. Files opened here are closed on
+        exit; supplied buffers remain open.
+
+    """
+
+    def is_buffer(
+        obj: str | os.PathLike | TextIO | BinaryIO, mode: str
+    ) -> TypeGuard[TextIO | BinaryIO]:
         return ("r" in mode and hasattr(obj, "read")) or (
             "w" in mode and hasattr(obj, "write")
         )
@@ -89,15 +193,35 @@ def open_file(
     if is_buffer(path_or_buffer, mode):
         yield path_or_buffer
 
-    else:
+    elif isinstance(path_or_buffer, (str, os.PathLike)):
         with open(path_or_buffer, mode) as f:
             yield f
 
+    else:
+        raise TypeError("expected a file path or a compatible file buffer")
+
 
 def prune_values(
-    data: dict | Sequence[float], value: Optional[float] = None
-) -> dict | Sequence[float]:
-    """Remove values from dict or trailing values from list."""
+    data: dict[Any, Any] | Sequence[Any] | NDArray[Any], value: object = None
+) -> dict[Any, Any] | Sequence[Any]:
+    """
+    Remove matching dictionary values or trailing sequence values.
+
+    Parameters
+    ----------
+    data : dict | Sequence | NDArray
+        Data to prune. Lists, tuples and arrays are returned as lists; other
+        sequences are returned unchanged.
+    value : object, optional
+        Value to remove.
+
+    Returns
+    -------
+    dict | Sequence
+        Dictionary without matching values, or sequence without trailing
+        matching values.
+
+    """
     if isinstance(data, dict):
         return {k: v for k, v in data.items() if v != value}
 
