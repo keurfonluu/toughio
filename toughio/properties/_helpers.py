@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
+
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -11,13 +12,33 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
 
+@overload
+def compressibility(
+    pressure: float,
+    density: Literal["water"] = "water",
+    eps: float = 100.0,
+    *,
+    temperature: float = 25.0,
+) -> float: ...
+
+
+@overload
 def compressibility(
     pressure: ArrayLike,
     density: Literal["brine", "water"] | Callable = "water",
     eps: float = 100.0,
     *args,
     **kwargs,
-) -> NDArray:
+) -> float | NDArray: ...
+
+
+def compressibility(
+    pressure: ArrayLike,
+    density: Literal["brine", "water"] | Callable = "water",
+    eps: float = 100.0,
+    *args,
+    **kwargs,
+) -> float | NDArray:
     """
     Calculate the isothermal compressibility.
 
@@ -34,8 +55,9 @@ def compressibility(
 
     Returns
     -------
-    NDArray
-        Isothermal compressibility (in 1/Pa).
+    float or NDArray
+        Isothermal compressibility (in 1/Pa). A scalar result is returned as a
+        float; array-valued density arguments can produce an array by broadcasting.
 
     """
     from . import brine, water
@@ -53,8 +75,9 @@ def compressibility(
     pressure = np.asanyarray(pressure)
     rho = lambda p: density(*args, pressure=p, **kwargs)
     drhodP = (rho(pressure + eps) - rho(pressure - eps)) / (2.0 * eps)
+    out = drhodP / rho(pressure)
 
-    return drhodP / rho(pressure)
+    return float(out) if np.ndim(out) == 0 else out
 
 
 def conductivity_to_permeability(
@@ -92,13 +115,33 @@ def conductivity_to_permeability(
     return conductivity * eta / (rho * gravity)
 
 
+@overload
+def thermal_expansion_coefficient(
+    temperature: float,
+    density: Literal["water"] = "water",
+    eps: float = 1.0e-8,
+    *,
+    pressure: float = 101325.0,
+) -> float: ...
+
+
+@overload
 def thermal_expansion_coefficient(
     temperature: ArrayLike,
     density: Literal["brine", "water"] | Callable = "water",
     eps: float = 1.0e-8,
     *args,
     **kwargs,
-) -> NDArray:
+) -> float | NDArray: ...
+
+
+def thermal_expansion_coefficient(
+    temperature: ArrayLike,
+    density: Literal["brine", "water"] | Callable = "water",
+    eps: float = 1.0e-8,
+    *args,
+    **kwargs,
+) -> float | NDArray:
     """
     Calculate the coefficient(s) of thermal expansion.
 
@@ -117,8 +160,10 @@ def thermal_expansion_coefficient(
 
     Returns
     -------
-    NDArray
-        Coefficient(s) of thermal expansion (in 1/°C).
+    float or NDArray
+        Coefficient(s) of thermal expansion (in 1/°C). A scalar result is
+        returned as a float; array-valued density arguments can produce an array
+        by broadcasting.
 
     """
     from . import brine, water
@@ -136,5 +181,6 @@ def thermal_expansion_coefficient(
     temperature = np.asanyarray(temperature)
     rho = lambda temp: density(temp, *args, **kwargs)
     drhodT = (rho(temperature + eps) - rho(temperature - eps)) / (2.0 * eps)
+    out = -drhodT / rho(temperature)
 
-    return -drhodT / rho(temperature)
+    return float(out) if np.ndim(out) == 0 else out
