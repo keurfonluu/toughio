@@ -48,6 +48,20 @@ dependencies = [
     "tqdm",
 ]
 
+[project.optional-dependencies]
+test = [
+    "coverage",
+    "pytest",
+    "pytest-cov",
+]
+dev = [
+    "build",
+    "invoke",
+    "toughio[test]",
+    "ruff",
+    "twine",
+]
+
 [project.urls]
 Homepage = "https://github.com/keurfonluu/toughio"
 Code = "https://github.com/keurfonluu/toughio"
