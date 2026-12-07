@@ -55,7 +55,7 @@ def compressibility(
 
     Returns
     -------
-    float or NDArray
+    float | NDArray
         Isothermal compressibility (in 1/Pa). A scalar result is returned as a
         float; array-valued density arguments can produce an array by broadcasting.
 
@@ -160,7 +160,7 @@ def thermal_expansion_coefficient(
 
     Returns
     -------
-    float or NDArray
+    float | NDArray
         Coefficient(s) of thermal expansion (in 1/°C). A scalar result is
         returned as a float; array-valued density arguments can produce an array
         by broadcasting.
