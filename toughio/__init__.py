@@ -1,9 +1,9 @@
 """Pre- and post-processing Python library for TOUGH."""
 
 from . import (
+    _typing as typing,
     meshmaker as meshmaker,
     properties as properties,
-    _typing as typing,
 )
 from .__about__ import __version__ as __version__
 from ._io import *

@@ -94,7 +94,7 @@ class Output(ABC):
         if value is not None:
             if not isinstance(value, Sized):
                 raise TypeError("labels must be sized")
-            
+
             if len(value) != self.n_data:
                 raise ValueError()
 
@@ -381,10 +381,10 @@ class ConnectionOutput(Output):
         }
 
         output_labels = self.labels
-        
+
         if output_labels is None:
             raise TypeError("cannot project connection output without labels")
-        
+
         for i, (l1, l2) in enumerate(output_labels):
             if l1 in ignored or l2 in ignored:
                 continue

@@ -205,7 +205,9 @@ def read(
     labels_order: Optional[Sequence[ArrayLike]] = None,
     time_steps: Optional[int | Sequence[int]] = None,
     connection: bool = False,
-) -> ElementOutput | ConnectionOutput | list[ElementOutput] | list[ConnectionOutput]: ...
+) -> (
+    ElementOutput | ConnectionOutput | list[ElementOutput] | list[ConnectionOutput]
+): ...
 
 
 def read(
