@@ -1,6 +1,7 @@
 """Pre- and post-processing Python library for TOUGH."""
 
 from . import (
+    _cli as _cli,
     _typing as typing,
     meshmaker as meshmaker,
     properties as properties,
