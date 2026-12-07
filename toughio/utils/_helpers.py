@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import glob
-import numpy as np
 import os
 import pathlib
 import tarfile
+from typing import TYPE_CHECKING
+
+import numpy as np
 
 from ..core import H5File, Mesh
 
@@ -279,17 +279,13 @@ def load_element_history(
     -------
     dict[str, toughio.HistoryOutput]
         Dictionary of aggregated element history outputs for each label.
-    
+
     """
     from .. import H5File, HistoryOutput
 
     # Normalize inputs
     filenames = [filename] if isinstance(filename, (str, os.PathLike)) else filename
-    names_ = (
-        {name: name for name in names}
-        if not isinstance(names, dict)
-        else names
-    )
+    names_ = {name: name for name in names} if not isinstance(names, dict) else names
 
     # Loop over files and names
     foft = {}
@@ -305,7 +301,9 @@ def load_element_history(
                     if ignore_errors:
                         continue
 
-                    raise ValueError(f"could not find element history for label '{v}' in '{filename}'")
+                    raise ValueError(
+                        f"could not find element history for label '{v}' in '{filename}'"
+                    )
 
                 foft_ = foft.setdefault(k, HistoryOutput())
                 foft_ += f.load_element_history(v)
@@ -335,7 +333,7 @@ def load_rock_history(
     -------
     dict[str, RockHistoryOutput]
         Dictionary of aggregated rock history outputs for each interface.
-    
+
     """
     from .. import H5File, RockHistoryOutput
 
@@ -362,7 +360,9 @@ def load_rock_history(
                         if ignore_errors:
                             continue
 
-                        raise ValueError(f"could not find rock history for interface '{name}' in '{filename}'")
+                        raise ValueError(
+                            f"could not find rock history for interface '{name}' in '{filename}'"
+                        )
 
                     roft_ = roft.setdefault(k, {}).setdefault(name, RockHistoryOutput())
                     roft_ += f.load_rock_history(name)
@@ -375,7 +375,7 @@ def load_rock_history(
                     k: np.sum([vv.data[k] for vv in v.values()], axis=0)
                     for k in next(iter(v.values())).data
                     if k != "TIME"
-                }
+                },
             }
         )
         for k, v in roft.items()

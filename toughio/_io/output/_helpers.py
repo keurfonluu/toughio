@@ -1,14 +1,24 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
-from typing import Literal, Optional, TextIO
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from ..._common import filetype_from_filename, open_file, register_format
 from ...core import Output
+
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Literal, Optional, TextIO
+
+    from numpy.typing import ArrayLike
+
+    from ...core import ConnectionOutput, ElementOutput
+
+    TimeSeriesFormat = Literal["csv", "petrasim", "tecplot", "tough"]
+    OutputFormat = Literal["csv", "petrasim", "save", "tecplot", "tough"]
 
 
 _extension_to_filetype = {}
@@ -43,6 +53,163 @@ def register(file_format, extensions, reader, writer=None):
     )
 
 
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Literal["save"],
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[Sequence[int]] = None,
+    connection: bool = False,
+) -> list[ElementOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Literal["save"],
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    *,
+    time_steps: int,
+    connection: bool = False,
+) -> ElementOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Literal["save"],
+    labels_order: Optional[Sequence[ArrayLike]],
+    time_steps: int,
+    connection: bool = False,
+) -> ElementOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[Sequence[int]] = None,
+    connection: Literal[False] = False,
+) -> list[ElementOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[Sequence[int]] = None,
+    *,
+    connection: Literal[True],
+) -> list[ConnectionOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]],
+    time_steps: Optional[Sequence[int]],
+    connection: Literal[True],
+) -> list[ConnectionOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    *,
+    time_steps: int,
+    connection: Literal[False] = False,
+) -> ElementOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]],
+    time_steps: int,
+    connection: Literal[False] = False,
+) -> ElementOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    *,
+    time_steps: int,
+    connection: Literal[True],
+) -> ConnectionOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[Sequence[int]] = None,
+    connection: bool = False,
+) -> list[ElementOutput] | list[ConnectionOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: TimeSeriesFormat,
+    labels_order: Optional[Sequence[ArrayLike]],
+    time_steps: int,
+    connection: Literal[True],
+) -> ConnectionOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Optional[OutputFormat] = None,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    *,
+    time_steps: int,
+    connection: bool = False,
+) -> ElementOutput | ConnectionOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Optional[OutputFormat],
+    labels_order: Optional[Sequence[ArrayLike]],
+    time_steps: int,
+    connection: bool = False,
+) -> ElementOutput | ConnectionOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Optional[OutputFormat] = None,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[Sequence[int]] = None,
+    connection: bool = False,
+) -> list[ElementOutput] | list[ConnectionOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Optional[OutputFormat] = None,
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[int | Sequence[int]] = None,
+    connection: bool = False,
+) -> (
+    ElementOutput | ConnectionOutput | list[ElementOutput] | list[ConnectionOutput]
+): ...
+
+
 def read(
     filename: str | os.PathLike | TextIO,
     file_format: Optional[
@@ -51,7 +218,7 @@ def read(
     labels_order: Optional[Sequence[ArrayLike]] = None,
     time_steps: Optional[int | Sequence[int]] = None,
     connection: bool = False,
-) -> Output | list[Output]:
+) -> ElementOutput | ConnectionOutput | list[ElementOutput] | list[ConnectionOutput]:
     """
     Read TOUGH SAVE or output file for each time step.
 
@@ -64,9 +231,10 @@ def read(
     labels_order : Sequence[ArrayLike], optional
         List of labels. If None, output will be assumed ordered.
     time_steps : int | Sequence[int], optional
-        List of time steps to read. If None, all time steps will be read.
+        Time steps to read.
     connection : bool, default False
-        Only for standard TOUGH output file. If `True`, return data related to connections.
+        If True, request connection data. If False and the format is inferred,
+        the output type is detected from the file. SAVE files return element data.
 
     Returns
     -------
@@ -81,17 +249,21 @@ def read(
 
     if file_format is None:
         # Guess type and format from content
-        file_type, file_format = get_output_type(filename)
+        file_type, resolved_format = get_output_type(filename)
 
         # Otherwise, guess file format from extension
-        file_format = (
-            file_format
-            if file_format
-            else filetype_from_filename(filename, _extension_to_filetype, "")
-        )
+        if not resolved_format:
+            if not isinstance(filename, (str, os.PathLike)):
+                raise ValueError("could not infer output format from a text stream")
+
+            resolved_format = filetype_from_filename(
+                os.fspath(filename), _extension_to_filetype, ""
+            )
 
     else:
-        if file_format not in _reader_map:
+        resolved_format = file_format
+
+        if resolved_format not in _reader_map:
             raise ValueError()
 
         file_type = "element"  # By default
@@ -99,7 +271,12 @@ def read(
     if connection:
         file_type = "connection" if connection else "element"
 
-    return _reader_map[file_format](filename, file_type, labels_order, time_steps)
+    output = _reader_map[resolved_format](filename, file_type, labels_order, time_steps)
+
+    if resolved_format == "save" and not isinstance(time_steps, int):
+        return [output]
+
+    return output
 
 
 def write(filename, output, file_format=None, **kwargs):

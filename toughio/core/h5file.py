@@ -771,7 +771,7 @@ class H5File:
     def compression(self) -> str:
         """Return compression algorithm."""
         return self._compression
-    
+
     @compression.setter
     def compression(self, value: Literal["gzip", "lzf"]) -> None:
         """Set compression algorithm."""

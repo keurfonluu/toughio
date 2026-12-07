@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import TextIO
+
 import numpy as np
 
 from .....core import DataBlock, FileIterator
@@ -37,7 +38,9 @@ class APORO(DataBlock):
 
                 tmp: dict = {"phase": phase} if phase else {}
                 tmp["values"] = values
-                aporo["rocks"].setdefault(rock, {"porosity_factor": []})["porosity_factor"].append(tmp)
+                aporo["rocks"].setdefault(rock, {"porosity_factor": []})[
+                    "porosity_factor"
+                ].append(tmp)
 
             else:
                 break
@@ -57,7 +60,9 @@ class APORO(DataBlock):
 
             for factor in porosity_factors:
                 factor_values = factor.get("values", [])
-                factor_values = [factor_values] if np.ndim(factor_values) == 0 else factor_values
+                factor_values = (
+                    [factor_values] if np.ndim(factor_values) == 0 else factor_values
+                )
                 values = [
                     k,
                     factor.get("phase"),
