@@ -1,23 +1,30 @@
 import numpy as np
 
-from ...core import ConnectionOutput, ElementOutput
+from ...core import ConnectionOutput, ElementOutput, GeneratorOutput
 
 
 def to_output(file_type, labels_order, headers, times, labels, data, return_list):
     """Helper function to create output data objects."""
     outputs = []
+
     for time, labels_, data_ in zip(times, labels, data):
+        values = (
+            np.asarray(data_, dtype=float).reshape(-1, len(headers)).T
+            if file_type == "generation"
+            else np.transpose(data_)
+        )
         kwargs = {
-            "data": {k: v for k, v in zip(headers, np.transpose(data_))},
+            "data": {k: v for k, v in zip(headers, values)},
             "time": time,
             "labels": labels_ if labels_ is not None and len(labels_) else None,
         }
 
-        output = (
-            ElementOutput(**kwargs)
-            if file_type == "element"
-            else ConnectionOutput(**kwargs)
-        )
+        output_class = {
+            "element": ElementOutput,
+            "connection": ConnectionOutput,
+            "generation": GeneratorOutput,
+        }[file_type]
+        output = output_class(**kwargs)
         outputs.append(output)
 
     # Some older versions of TOUGH3 have duplicate connection outputs when running in parallel
@@ -48,7 +55,15 @@ def to_output(file_type, labels_order, headers, times, labels, data, return_list
                 for output in outputs
             ]
 
-    if file_type == "element" and labels_order is not None:
+    if file_type in {"element", "generation"} and labels_order is not None:
+        if file_type == "generation":
+            ordered_labels = np.asarray(labels_order)
+
+            if ordered_labels.ndim != 2 or ordered_labels.shape[1] != 2:
+                raise ValueError(
+                    "generation labels_order must contain element/source pairs"
+                )
+            
         outputs = [output[labels_order] for output in outputs]
 
     return outputs if return_list else outputs[0]

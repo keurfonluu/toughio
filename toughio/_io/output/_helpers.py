@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, overload
 import numpy as np
 
 from ..._common import filetype_from_filename, open_file, register_format
-from ...core import Output
+from ...core import GeneratorOutput, Output
 
 
 if TYPE_CHECKING:
@@ -15,9 +15,10 @@ if TYPE_CHECKING:
 
     from numpy.typing import ArrayLike
 
-    from ...core import ConnectionOutput, ElementOutput
+    from ...core import ConnectionOutput, ElementOutput, GeneratorOutput
 
     TimeSeriesFormat = Literal["csv", "petrasim", "tecplot", "tough"]
+    ElementFormat = Literal["petrasim", "tecplot", "tough"]
     OutputFormat = Literal["csv", "petrasim", "save", "tecplot", "tough"]
 
 
@@ -87,7 +88,7 @@ def read(
 @overload
 def read(
     filename: str | os.PathLike | TextIO,
-    file_format: TimeSeriesFormat,
+    file_format: ElementFormat,
     labels_order: Optional[Sequence[ArrayLike]] = None,
     time_steps: Optional[Sequence[int]] = None,
     connection: Literal[False] = False,
@@ -118,7 +119,7 @@ def read(
 @overload
 def read(
     filename: str | os.PathLike | TextIO,
-    file_format: TimeSeriesFormat,
+    file_format: ElementFormat,
     labels_order: Optional[Sequence[ArrayLike]] = None,
     *,
     time_steps: int,
@@ -129,7 +130,7 @@ def read(
 @overload
 def read(
     filename: str | os.PathLike | TextIO,
-    file_format: TimeSeriesFormat,
+    file_format: ElementFormat,
     labels_order: Optional[Sequence[ArrayLike]],
     time_steps: int,
     connection: Literal[False] = False,
@@ -150,11 +151,42 @@ def read(
 @overload
 def read(
     filename: str | os.PathLike | TextIO,
-    file_format: TimeSeriesFormat,
+    file_format: ElementFormat,
     labels_order: Optional[Sequence[ArrayLike]] = None,
     time_steps: Optional[Sequence[int]] = None,
     connection: bool = False,
 ) -> list[ElementOutput] | list[ConnectionOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Literal["csv"],
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    time_steps: Optional[Sequence[int]] = None,
+    connection: Literal[False] = False,
+) -> list[ElementOutput] | list[GeneratorOutput]: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Literal["csv"],
+    labels_order: Optional[Sequence[ArrayLike]] = None,
+    *,
+    time_steps: int,
+    connection: Literal[False] = False,
+) -> ElementOutput | GeneratorOutput: ...
+
+
+@overload
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_format: Literal["csv"],
+    labels_order: Optional[Sequence[ArrayLike]],
+    time_steps: int,
+    connection: Literal[False] = False,
+) -> ElementOutput | GeneratorOutput: ...
 
 
 @overload
@@ -175,7 +207,7 @@ def read(
     *,
     time_steps: int,
     connection: bool = False,
-) -> ElementOutput | ConnectionOutput: ...
+) -> ElementOutput | ConnectionOutput | GeneratorOutput: ...
 
 
 @overload
@@ -185,7 +217,7 @@ def read(
     labels_order: Optional[Sequence[ArrayLike]],
     time_steps: int,
     connection: bool = False,
-) -> ElementOutput | ConnectionOutput: ...
+) -> ElementOutput | ConnectionOutput | GeneratorOutput: ...
 
 
 @overload
@@ -195,7 +227,7 @@ def read(
     labels_order: Optional[Sequence[ArrayLike]] = None,
     time_steps: Optional[Sequence[int]] = None,
     connection: bool = False,
-) -> list[ElementOutput] | list[ConnectionOutput]: ...
+) -> list[ElementOutput] | list[ConnectionOutput] | list[GeneratorOutput]: ...
 
 
 @overload
@@ -206,7 +238,12 @@ def read(
     time_steps: Optional[int | Sequence[int]] = None,
     connection: bool = False,
 ) -> (
-    ElementOutput | ConnectionOutput | list[ElementOutput] | list[ConnectionOutput]
+    ElementOutput
+    | ConnectionOutput
+    | GeneratorOutput
+    | list[ElementOutput]
+    | list[ConnectionOutput]
+    | list[GeneratorOutput]
 ): ...
 
 
@@ -218,7 +255,14 @@ def read(
     labels_order: Optional[Sequence[ArrayLike]] = None,
     time_steps: Optional[int | Sequence[int]] = None,
     connection: bool = False,
-) -> ElementOutput | ConnectionOutput | list[ElementOutput] | list[ConnectionOutput]:
+) -> (
+    ElementOutput
+    | ConnectionOutput
+    | GeneratorOutput
+    | list[ElementOutput]
+    | list[ConnectionOutput]
+    | list[GeneratorOutput]
+):
     """
     Read TOUGH SAVE or output file for each time step.
 
@@ -234,12 +278,14 @@ def read(
         Time steps to read.
     connection : bool, default False
         If True, request connection data. If False and the format is inferred,
-        the output type is detected from the file. SAVE files return element data.
+        the output type is detected from the file. Generation CSV files are
+        detected even when the CSV format is specified. SAVE files return element data.
 
     Returns
     -------
-    toughio.ElementOutput | toughio.ConnectionOutput | list[toughio.ElementOutput] | list[toughio.ConnectionOutput]
-        Output data for each time step.
+    toughio.ElementOutput | toughio.ConnectionOutput | toughio.GeneratorOutput | list
+        Output data for each time step. Generation output labels are element/source
+        pairs; missing numeric values are represented by NaN.
 
     """
     if not (
@@ -305,6 +351,9 @@ def write(filename, output, file_format=None, **kwargs):
     ):
         raise TypeError()
 
+    if any(isinstance(out, GeneratorOutput) for out in output):
+        raise ValueError("writing generation output is not supported")
+
     fmt = (
         file_format
         if file_format
@@ -317,6 +366,7 @@ def write(filename, output, file_format=None, **kwargs):
 def get_output_type(filename):
     """Get output file type and format."""
     with open_file(filename, "r") as f:
+        position = f.tell()
         line = f.readline().strip()
 
         if not line:
@@ -349,13 +399,14 @@ def get_output_type(filename):
             file_type = "connection" if "ELEM1" in line else "element"
 
         else:
-            header = line.split(",")[0].replace('"', "").strip()
+            fields = [field.replace('"', "").strip() for field in line.split(",")]
+            header = fields[0]
             file_format = "csv"
             file_type = "connection" if header == "ELEM1" else "element"
 
             if header == "ELEM":
                 file_format = "csv"
-                file_type = "element"
+                file_type = "generation" if fields[1:2] == ["SOURCE"] else "element"
 
             elif header == "ELEM1":
                 file_format = "csv"
@@ -364,5 +415,7 @@ def get_output_type(filename):
             else:
                 file_format = "element"
                 file_type = None
+
+        f.seek(position)
 
     return file_type, file_format

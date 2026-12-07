@@ -1,3 +1,5 @@
+import numpy as np
+
 from .._common import to_output
 from ...._common import open_file
 from ....core import ElementOutput
@@ -34,7 +36,7 @@ header_to_unit = {
 
 def read(filename, file_type, labels_order=None, time_steps=None):
     """
-    Read OUTPUT_{ELEME, CONNE}.csv.
+    Read OUTPUT_{ELEME, CONNE, GENER}.csv.
 
     Parameters
     ----------
@@ -67,7 +69,7 @@ def read(filename, file_type, labels_order=None, time_steps=None):
         time_steps = set(time_steps)
 
     with open_file(filename, "r") as f:
-        headers, times, labels, data = _read_csv(f, file_type, time_steps)
+        file_type, headers, times, labels, data = _read_csv(f, file_type, time_steps)
 
     return to_output(
         file_type,
@@ -82,12 +84,18 @@ def read(filename, file_type, labels_order=None, time_steps=None):
 
 def _read_csv(f, file_type, time_steps=None):
     """Read CSV table."""
-    # Label index
-    ilab = 1 if file_type == "element" else 2
-
     # Read header
     line = f.readline().replace('"', "")
-    headers = [l.strip() for l in line.split(",")[ilab:]]
+    fields = [field.strip() for field in line.split(",")]
+
+    if fields[:2] == ["ELEM", "SOURCE"]:
+        if file_type == "connection":
+            raise ValueError("generation output cannot be read as connection output")
+
+        file_type = "generation"
+
+    ilab = 1 if file_type == "element" else 2
+    headers = fields[ilab:]
 
     # Skip second line (unit)
     line = f.readline()
@@ -133,11 +141,24 @@ def _read_csv(f, file_type, time_steps=None):
             else:
                 labels[-1].append([l.replace('"', "").strip() for l in line[:ilab]])
 
-            data[-1].append([_float(l.strip()) for l in line[ilab:]])
+            values = [value.strip() for value in line[ilab:]]
+
+            if file_type == "generation":
+                if len(line) < ilab or len(values) > len(headers):
+                    raise ValueError("invalid generation output row")
+                
+                values = [value.strip('"').strip() for value in values]
+                values.extend([""] * (len(headers) - len(values)))
+                data[-1].append(
+                    [_float(value) if value else np.nan for value in values]
+                )
+
+            else:
+                data[-1].append([_float(value) for value in values])
 
         line = f.readline()
 
-    return headers, times, labels, data
+    return file_type, headers, times, labels, data
 
 
 def write(filename, output, unit=None):
@@ -205,10 +226,13 @@ def _write_csv(f, output, headers, unit=None):
 def _count_time_steps(filename):
     """Count the number of time steps."""
     with open_file(filename, "r") as f:
+        position = f.tell()
         count = 0
 
         for line in f:
             count += int(line.startswith('"TIME [sec]'))
+
+        f.seek(position)
 
     return count
 
