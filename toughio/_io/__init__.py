@@ -5,6 +5,9 @@ from .input import (
 )
 from .output import (
     read as read_output,
+    read_connection as read_connection_output,
+    read_element as read_element_output,
+    read_generator as read_generator_output,
     register as register_output,
     write as write_output,
 )

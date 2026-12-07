@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Sized
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
@@ -12,7 +12,7 @@ from .mesh import Mesh
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from typing import Optional
+    from typing import Any, Optional
 
     from numpy.typing import ArrayLike, NDArray
 
@@ -47,13 +47,13 @@ class Output(ABC):
         self.labels = labels
 
     @abstractmethod
-    def __getitem__(self, *args) -> None:
+    def __getitem__(self, *args: Any, **kwargs: Any) -> dict | Output | None:
         """Slice an output."""
         if self.labels is None:
             raise AttributeError("could not slice output with no labels")
 
     @abstractmethod
-    def index(self, label: str, *args, **kwargs) -> None:
+    def index(self, label: str, *args: Any, **kwargs: Any) -> int | None:
         """Get index of element or connection."""
         if self.labels is None:
             raise AttributeError("could not find labels")
@@ -199,6 +199,144 @@ class ElementOutput(Output):
         return int(np.flatnonzero(labels == label)[0])
 
 
+class GeneratorOutput(Output):
+    """
+    Generator output data.
+
+    Parameters
+    ----------
+    data : dict
+        Data arrays.
+    time : scalar, optional
+        Time step (in seconds).
+    labels : ArrayLike, optional
+        Pairs of element and source labels.
+
+    """
+
+    __name__: str = "GeneratorOutput"
+    __qualname__: str = "toughio.GeneratorOutput"
+
+    def __init__(
+        self,
+        data: dict,
+        time: Optional[float] = None,
+        labels: Optional[ArrayLike] = None,
+    ) -> None:
+        super().__init__(data=data, time=time, labels=labels)
+
+        if self.labels is not None and (
+            self.labels.ndim != 2 or self.labels.shape[1] != 2
+        ):
+            raise ValueError("generation labels must be pairs of element and source")
+
+    @overload
+    def __getitem__(self, islice: int | tuple[str, str]) -> dict: ...
+
+    @overload
+    def __getitem__(self, islice: str | slice | list[list[str]]) -> GeneratorOutput: ...
+
+    @overload
+    def __getitem__(
+        self,
+        islice: int | str | slice | Sequence[int | Sequence[str]] | NDArray,
+    ) -> dict | GeneratorOutput: ...
+
+    def __getitem__(
+        self,
+        islice: int | str | slice | Sequence[int | Sequence[str]] | NDArray,
+    ) -> dict | GeneratorOutput:
+        """
+        Slice a generator output.
+
+        Parameters
+        ----------
+        islice : int | str | slice | Sequence[int | Sequence[str]] | NDArray
+            Index, generator label, slice, or element/source pair(s) to select.
+
+        Returns
+        -------
+        dict | toughio.GeneratorOutput
+            Sliced generator outputs.
+
+        """
+        super().__getitem__()
+
+        labels = self.labels
+        assert labels is not None
+
+        if isinstance(islice, slice):
+            indices = np.arange(self.n_data)[islice]
+
+        elif isinstance(islice, str):
+            indices = np.flatnonzero(labels[:, 0] == islice)
+
+        elif np.ndim(islice) == 0:
+            return {k: v[islice] for k, v in self.data.items()}
+
+        elif np.shape(islice) == (2,) and all(
+            isinstance(label, str) for label in np.asarray(islice, dtype=object)
+        ):
+            element, source = np.asarray(islice, dtype=object)
+            assert isinstance(element, str) and isinstance(source, str)
+            index = self.index(element, source)
+
+            return {k: v[index] for k, v in self.data.items()}
+
+        elif np.ndim(islice) == 1:
+            indices = np.asarray(islice)
+
+            if not len(indices):
+                indices = np.array([], dtype=int)
+
+        elif np.ndim(islice) == 2:
+            pairs = np.asarray(islice, dtype=object)
+
+            if pairs.shape[1] != 2 or not all(
+                isinstance(label, str) for label in pairs.flat
+            ):
+                raise ValueError("generation indices must be element/source pairs")
+
+            indices = [self.index(element, source) for element, source in pairs]
+
+        else:
+            raise ValueError("invalid generation output index")
+
+        return GeneratorOutput(
+            data={k: v[indices] for k, v in self.data.items()},
+            time=self.time,
+            labels=labels[indices],
+        )
+
+    def index(self, label: str, source: str) -> int:
+        """
+        Get index of generator.
+
+        Parameters
+        ----------
+        label : str
+            Generator label.
+        source : str
+            Source label.
+
+        Returns
+        -------
+        int
+            Index of the generator.
+
+        """
+        super().index(label)
+        labels = self.labels
+        assert labels is not None
+
+        indices = np.flatnonzero((labels[:, 0] == label) & (labels[:, 1] == source))
+
+        if not len(indices):
+            raise ValueError(f"generation label {(label, source)!r} not found")
+
+        return int(indices[0])
+
+
 class ConnectionOutput(Output):
     """
     Connection output data.
@@ -225,6 +363,20 @@ class ConnectionOutput(Output):
     ) -> None:
         """Initialize a connection output."""
         super().__init__(data=data, time=time, labels=labels)
+
+    @overload
+    def __getitem__(
+        self, islice: str | slice | list[list[str]]
+    ) -> ConnectionOutput: ...
+
+    @overload
+    def __getitem__(self, islice: int) -> dict: ...
+
+    @overload
+    def __getitem__(
+        self,
+        islice: int | str | slice | Sequence[int | str | Sequence[str]] | NDArray,
+    ) -> dict | ConnectionOutput: ...
 
     def __getitem__(
         self,
@@ -417,11 +569,8 @@ class ConnectionOutput(Output):
             else:
                 volume.append(i)
 
-        if linear:
-            data_linear = data[linear]
-
-        if volume:
-            data_volume = data[volume]
+        data_linear = data[linear]
+        data_volume = data[volume]
 
         # Approximate connection data
         Q = np.zeros((len(centers), 3, len(data)))
