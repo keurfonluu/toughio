@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "toughio"
 dynamic = ["version"]
 description = "Pre- and post-processing Python library for TOUGH"
-readme = {file = "README.rst", content-type = "text/x-rst"}
+readme = {file = "README.md", content-type = "text/markdown"}
 requires-python = ">=3.10"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -60,6 +60,18 @@ dev = [
     "toughio[test]",
     "ruff",
     "twine",
+]
+doc = [
+    "pygmsh",
+    "seaborn",
+    "sphinx",
+    "myst-parser",
+    "sphinx-argparse",
+    "sphinx-gallery",
+    "pydata-sphinx-theme",
+    "sphinxcontrib-bibtex",
+    "pybtex-apa-style",
+    "sphinx_subfigure"
 ]
 
 [project.urls]
