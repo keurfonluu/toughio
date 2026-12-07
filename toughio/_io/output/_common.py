@@ -3,9 +3,16 @@ import numpy as np
 from ...core import ConnectionOutput, ElementOutput, GeneratorOutput
 
 
-def to_output(file_type, labels_order, headers, times, labels, data, return_list):
+def to_output(
+    file_type, labels_order, headers, times, labels, data, return_list
+) -> (
+    ElementOutput
+    | ConnectionOutput
+    | GeneratorOutput
+    | list[ElementOutput | ConnectionOutput | GeneratorOutput]
+):
     """Helper function to create output data objects."""
-    outputs = []
+    outputs: list[ElementOutput | ConnectionOutput | GeneratorOutput] = []
 
     for time, labels_, data_ in zip(times, labels, data):
         values = (
@@ -34,7 +41,9 @@ def to_output(file_type, labels_order, headers, times, labels, data, return_list
         connections = {}
         found_duplicate = False
 
-        for i, (c1, c2) in enumerate(outputs[0].labels):
+        output_labels = outputs[0].labels
+        assert output_labels is not None
+        for i, (c1, c2) in enumerate(output_labels):
             if (c1, c2) in connections:
                 connections[(c1, c2)].append(i)
                 found_duplicate = True
@@ -63,7 +72,13 @@ def to_output(file_type, labels_order, headers, times, labels, data, return_list
                 raise ValueError(
                     "generation labels_order must contain element/source pairs"
                 )
-            
-        outputs = [output[labels_order] for output in outputs]
+
+        ordered_outputs: list[ElementOutput | ConnectionOutput | GeneratorOutput] = []
+        for output in outputs:
+            ordered_output = output[labels_order]
+            if isinstance(ordered_output, dict):
+                raise TypeError("labels_order must select a sequence of labels")
+            ordered_outputs.append(ordered_output)
+        outputs = ordered_outputs
 
     return outputs if return_list else outputs[0]

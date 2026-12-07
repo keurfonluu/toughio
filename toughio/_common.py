@@ -4,7 +4,7 @@ import os
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from io import TextIOWrapper
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, TextIO
 
 import numpy as np
 
@@ -77,8 +77,8 @@ def filetype_from_filename(
 
 @contextmanager
 def open_file(
-    path_or_buffer: str | os.PathLike | TextIOWrapper, mode: Literal["r", "w"]
-) -> Iterator[TextIOWrapper]:
+    path_or_buffer: str | os.PathLike | TextIO, mode: Literal["r", "w"]
+) -> Iterator[TextIO]:
     """Open file or buffer."""
 
     def is_buffer(obj: Any, mode: Literal["r", "w"]) -> bool:

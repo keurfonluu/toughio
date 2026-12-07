@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+import os
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from .._common import to_output
@@ -5,10 +10,14 @@ from ...._common import open_file
 from ....core import ElementOutput
 
 
-__all__ = [
-    "read",
-    "write",
-]
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import TextIO
+
+    from numpy.typing import ArrayLike
+
+    from ....core import ConnectionOutput, GeneratorOutput
+
 
 header_to_unit = {
     "ELEM": "",
@@ -34,42 +43,54 @@ header_to_unit = {
 }
 
 
-def read(filename, file_type, labels_order=None, time_steps=None):
+def read(
+    filename: str | os.PathLike | TextIO,
+    file_type: str,
+    labels_order: Sequence[ArrayLike] | None = None,
+    time_steps: int | Sequence[int] | None = None,
+) -> (
+    ElementOutput
+    | ConnectionOutput
+    | GeneratorOutput
+    | list[ElementOutput | ConnectionOutput | GeneratorOutput]
+):
     """
     Read OUTPUT_{ELEME, CONNE, GENER}.csv.
 
     Parameters
     ----------
-    filename : str, pathlike or buffer
+    filename : str | PathLike | TextIO
         Input file name or buffer.
     file_type : str
-        Input file type.
-    labels_order : sequence of array_like
-        List of labels. If None, output will be assumed ordered.
-    time_steps : int or sequence of int
-        List of time steps to read. If None, all time steps will be read.
+        Input type: ``"element"``, ``"connection"``, or ``"generation"``.
+    labels_order : Sequence[ArrayLike], optional
+        Desired order of element labels or generator element/source pairs.
+    time_steps : int | Sequence[int], optional
+        Time steps to read. If None, all time steps are read.
 
     Returns
     -------
-    :class:`toughio.ElementOutput`, :class:`toughio.ConnectionOutput`, sequence of :class:`toughio.ElementOutput` or sequence of :class:`toughio.ConnectionOutput`
-        Output data for each time step.
+    toughio.ElementOutput | toughio.ConnectionOutput | toughio.GeneratorOutput | list
+        A single output for an integer time step, otherwise a list of outputs.
+        Missing generation data is represented by NaN.
 
     """
-    return_list = True
+    return_list = not isinstance(time_steps, int)
+    selected_time_steps = None
 
     if time_steps is not None:
-        if isinstance(time_steps, int):
-            time_steps = [time_steps]
-            return_list = False
+        indices = [time_steps] if isinstance(time_steps, int) else time_steps
 
-        if any(i < 0 for i in time_steps):
+        if any(i < 0 for i in indices):
             n_steps = _count_time_steps(filename)
-            time_steps = [i if i >= 0 else n_steps + i for i in time_steps]
+            indices = [i if i >= 0 else n_steps + i for i in indices]
 
-        time_steps = set(time_steps)
+        selected_time_steps = set(indices)
 
     with open_file(filename, "r") as f:
-        file_type, headers, times, labels, data = _read_csv(f, file_type, time_steps)
+        file_type, headers, times, labels, data = _read_csv(
+            f, file_type, selected_time_steps
+        )
 
     return to_output(
         file_type,
@@ -82,7 +103,15 @@ def read(filename, file_type, labels_order=None, time_steps=None):
     )
 
 
-def _read_csv(f, file_type, time_steps=None):
+def _read_csv(
+    f: TextIO, file_type: str, time_steps: set[int] | None = None
+) -> tuple[
+    str,
+    list[str],
+    list[float | None],
+    list[list[str | list[str]]],
+    list[list[list[float]]],
+]:
     """Read CSV table."""
     # Read header
     line = f.readline().replace('"', "")
@@ -109,44 +138,41 @@ def _read_csv(f, file_type, time_steps=None):
         single = False
 
     # Read data
-    if single:
-        t_step = 0
-        times, labels, data = [None], [[]], [[]]
-
-    else:
-        t_step = -1
-        times, labels, data = [], [], []
+    t_step = 0 if single else -1
+    times: list[float | None] = [None] if single else []
+    labels: list[list[str | list[str]]] = [[]] if single else []
+    data: list[list[list[float]]] = [[]] if single else []
 
     while line:
-        line = line.split(",")
+        fields = line.split(",")
 
         # Time step
-        if line[0].startswith('"TIME [sec]'):
+        if fields[0].startswith('"TIME [sec]'):
             t_step += 1
 
             if time_steps is not None and t_step > max(time_steps):
                 break
 
             if time_steps is None or t_step in time_steps:
-                line = line[0].replace('"', "").split()
-                times.append(float(line[-1]))
+                time = fields[0].replace('"', "").split()
+                times.append(float(time[-1]))
                 labels.append([])
                 data.append([])
 
         # Output
         elif time_steps is None or t_step in time_steps:
             if ilab == 1:
-                labels[-1].append(line[0].replace('"', "").strip())
+                labels[-1].append(fields[0].replace('"', "").strip())
 
             else:
-                labels[-1].append([l.replace('"', "").strip() for l in line[:ilab]])
+                labels[-1].append([l.replace('"', "").strip() for l in fields[:ilab]])
 
-            values = [value.strip() for value in line[ilab:]]
+            values = [value.strip() for value in fields[ilab:]]
 
             if file_type == "generation":
-                if len(line) < ilab or len(values) > len(headers):
+                if len(fields) < ilab or len(values) > len(headers):
                     raise ValueError("invalid generation output row")
-                
+
                 values = [value.strip('"').strip() for value in values]
                 values.extend([""] * (len(headers) - len(values)))
                 data[-1].append(
@@ -161,16 +187,22 @@ def _read_csv(f, file_type, time_steps=None):
     return file_type, headers, times, labels, data
 
 
-def write(filename, output, unit=None):
+def write(
+    filename: str | os.PathLike | TextIO,
+    output: Sequence[ElementOutput | ConnectionOutput],
+    unit: dict[str, str] | None = None,
+) -> None:
     """
     Write OUTPUT_{ELEME, CONNE}.csv.
 
     Parameters
     ----------
-    filename : str, pathlike or buffer
+    filename : str | PathLike | TextIO
         Output file name or buffer.
-    output : namedtuple or list of namedtuple
-        namedtuple (type, format, time, labels, data) or list of namedtuple for each time step to export.
+    output : Sequence[toughio.ElementOutput | toughio.ConnectionOutput]
+        Output data for each time step.
+    unit : dict[str, str], optional
+        Units to override for individual data fields.
 
     """
     if not (unit is None or isinstance(unit, dict)):
@@ -187,9 +219,15 @@ def write(filename, output, unit=None):
         _write_csv(f, output, headers, unit)
 
 
-def _write_csv(f, output, headers, unit=None):
+def _write_csv(
+    f: TextIO,
+    output: Sequence[ElementOutput | ConnectionOutput],
+    headers: Sequence[str],
+    unit: dict[str, str] | None = None,
+) -> None:
     """Write CSV table."""
     header_to_unit_ = header_to_unit.copy()
+
     if unit is not None:
         header_to_unit_.update(unit)
 
@@ -206,6 +244,12 @@ def _write_csv(f, output, headers, unit=None):
         '"{:>18}"' if header.startswith("ELEM") else "{:20.12e}" for header in headers
     ]
     for out in output:
+        if out.time is None:
+            raise TypeError("cannot write CSV output without a time")
+
+        if out.labels is None:
+            raise TypeError("cannot write CSV output without labels")
+
         # Time step
         f.write(f'"TIME [sec]  {out.time:.8e}"\n')
 
@@ -213,17 +257,17 @@ def _write_csv(f, output, headers, unit=None):
         for i, label in enumerate(out.labels):
             record = [label] if isinstance(label, str) else [l for l in label]
             record += [out.data[k][i] for k in headers if not k.startswith("ELEM")]
-            record = (
+            line = (
                 ",".join(
                     fmt.format(rec) if rec is not None else fmt.format(0.0)
                     for fmt, rec in zip(formats, record)
                 )
                 + "\n"
             )
-            f.write(record)
+            f.write(line)
 
 
-def _count_time_steps(filename):
+def _count_time_steps(filename: str | os.PathLike | TextIO) -> int:
     """Count the number of time steps."""
     with open_file(filename, "r") as f:
         position = f.tell()
@@ -237,7 +281,7 @@ def _count_time_steps(filename):
     return count
 
 
-def _float(s):
+def _float(s: str) -> float:
     """Convert variable string to float."""
     try:
         return float(s.replace("d", "e"))
