@@ -7,11 +7,12 @@ name = "toughio"
 dynamic = ["version"]
 description = "Pre- and post-processing Python library for TOUGH"
 readme = {file = "README.rst", content-type = "text/x-rst"}
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [
-    {name = "Keurfon Luu", email = "keurfonluu@lbl.gov"}
+    {name = "Keurfon Luu", email = "kluu@intera.com"},
+    {name = "Stefan Bramer", email = "sbramer@intera.com"},
 ]
 keywords = [
     "io",
@@ -25,11 +26,11 @@ keywords = [
 classifiers = [
     "Operating System :: OS Independent",
     "Development Status :: 5 - Production/Stable",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Natural Language :: English",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering",
@@ -38,14 +39,13 @@ dependencies = [
     "h5py",
     "matplotlib",
     "meshio >= 5.2, < 6.0",
-    "numpy >= 1.13.0",
+    "numpy >= 1.19.3",
     "pandas",
-    "pyvista >= 0.36",
-    "pyvista-gridder >= 0.5.0",
+    "pyvista >= 0.49",
+    "pyvista-gridder >= 0.7.2",
     "psutil >= 5.0",
-    "scipy >= 0.9",
+    "scipy",
     "tqdm",
-    "vtk < 9.5",
 ]
 
 [project.urls]
@@ -53,19 +53,22 @@ Homepage = "https://github.com/keurfonluu/toughio"
 Code = "https://github.com/keurfonluu/toughio"
 Issues = "https://github.com/keurfonluu/toughio/issues"
 
-[project.entry-points.console_scripts]
+[project.scripts]
 toughio-export = "toughio._cli:export"
 toughio-extract = "toughio._cli:extract"
 
 [tool.setuptools.packages.find]
 include = ["toughio*"]
 
+[tool.setuptools.package-data]
+"toughio" = ["py.typed"]
+
 [tool.setuptools.dynamic]
 version = {attr = "toughio.__about__.__version__"}
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py310"
 
 exclude = [
     "toughio/__about__.py"
@@ -119,10 +122,19 @@ relative-imports-order = "closest-to-furthest"
 [tool.coverage.report]
 exclude_also = [
     "def __repr__",
+    "def _repr_html_",
     "except ModuleNotFoundError",
     "raise ModuleNotFoundError",
     "raise NotImplementedError",
     "raise TypeError",
     "raise ValueError",
+    "except RuntimeError",
+    "raise RuntimeError",
+    "except np.linalg.LinAlgError",
     "@(abc\\.)?abstractmethod",
+]
+
+[tool.coverage.run]
+omit = [
+    "**/_typing.py",
 ]
