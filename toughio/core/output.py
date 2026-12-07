@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Sized
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, overload
 
 import numpy as np
 
@@ -12,7 +12,7 @@ from .mesh import Mesh
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from typing import Optional
+    from typing import Any, Optional
 
     from numpy.typing import ArrayLike, NDArray
 
@@ -47,13 +47,13 @@ class Output(ABC):
         self.labels = labels
 
     @abstractmethod
-    def __getitem__(self, *args) -> None:
+    def __getitem__(self, *args: Any, **kwargs: Any) -> dict | Output | None:
         """Slice an output."""
         if self.labels is None:
             raise AttributeError("could not slice output with no labels")
 
     @abstractmethod
-    def index(self, label: str, *args, **kwargs) -> None:
+    def index(self, label: str, *args: Any, **kwargs: Any) -> int | None:
         """Get index of element or connection."""
         if self.labels is None:
             raise AttributeError("could not find labels")
@@ -352,6 +352,20 @@ class ConnectionOutput(Output):
         """Initialize a connection output."""
         super().__init__(data=data, time=time, labels=labels)
 
+    @overload
+    def __getitem__(
+        self, islice: str | slice | list[list[str]]
+    ) -> ConnectionOutput: ...
+
+    @overload
+    def __getitem__(self, islice: int) -> dict: ...
+
+    @overload
+    def __getitem__(
+        self,
+        islice: int | str | slice | Sequence[int | str | Sequence[str]] | NDArray,
+    ) -> dict | ConnectionOutput: ...
+
     def __getitem__(
         self,
         islice: int | str | slice | Sequence[int | str | Sequence[str]] | NDArray,
@@ -543,11 +557,8 @@ class ConnectionOutput(Output):
             else:
                 volume.append(i)
 
-        if linear:
-            data_linear = data[linear]
-
-        if volume:
-            data_volume = data[volume]
+        data_linear = data[linear]
+        data_volume = data[volume]
 
         # Approximate connection data
         Q = np.zeros((len(centers), 3, len(data)))
