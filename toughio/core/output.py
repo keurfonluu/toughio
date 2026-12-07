@@ -230,6 +230,18 @@ class GeneratorOutput(Output):
         ):
             raise ValueError("generation labels must be pairs of element and source")
 
+    @overload
+    def __getitem__(self, islice: int | tuple[str, str]) -> dict: ...
+
+    @overload
+    def __getitem__(self, islice: str | slice | list[list[str]]) -> GeneratorOutput: ...
+
+    @overload
+    def __getitem__(
+        self,
+        islice: int | str | slice | Sequence[int | Sequence[str]] | NDArray,
+    ) -> dict | GeneratorOutput: ...
+
     def __getitem__(
         self,
         islice: int | str | slice | Sequence[int | Sequence[str]] | NDArray,
