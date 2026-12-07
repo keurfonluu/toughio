@@ -6,5 +6,5 @@ from . import (
 from ._helpers import (
     read as read,
     register as register,
-    write as write
+    write as write,
 )

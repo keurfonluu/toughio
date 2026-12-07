@@ -261,7 +261,7 @@ class GeneratorOutput(Output):
 
         elif np.ndim(islice) == 0:
             return {k: v[islice] for k, v in self.data.items()}
-        
+
         elif np.shape(islice) == (2,) and all(
             isinstance(label, str) for label in np.asarray(islice, dtype=object)
         ):
@@ -270,7 +270,7 @@ class GeneratorOutput(Output):
             index = self.index(element, source)
 
             return {k: v[index] for k, v in self.data.items()}
-        
+
         elif np.ndim(islice) == 1:
             indices = np.asarray(islice)
 
@@ -284,7 +284,7 @@ class GeneratorOutput(Output):
                 isinstance(label, str) for label in pairs.flat
             ):
                 raise ValueError("generation indices must be element/source pairs")
-            
+
             indices = [self.index(element, source) for element, source in pairs]
 
         else:
@@ -311,7 +311,7 @@ class GeneratorOutput(Output):
         -------
         int
             Index of the generator.
-        
+
         """
         super().index(label)
         labels = self.labels

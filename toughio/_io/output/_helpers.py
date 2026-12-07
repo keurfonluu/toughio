@@ -395,7 +395,7 @@ def _read_typed(
 
     if not isinstance(output, output_class):
         raise TypeError(f"reader returned unexpected {type(output).__name__}")
-        
+
     return output
 
 

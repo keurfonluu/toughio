@@ -127,7 +127,7 @@ def _get_file_format_simulator(
         if not isinstance(filename, TextIOWrapper):
             if not isinstance(filename, (str, os.PathLike)):
                 raise TypeError("file_format must be specified for this text buffer")
-                
+
             filename = pathlib.Path(filename).name
             file_format = _filename_to_file_format.get(filename)
 
