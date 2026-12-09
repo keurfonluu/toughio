@@ -14,6 +14,7 @@ from .incon import INCON
 from .index import INDEX
 from .indom import INDOM
 from .meshm import MESHM
+from .meta import META
 from .modde import MODDE
 from .momop import MOMOP
 from .multi import MULTI
@@ -76,5 +77,6 @@ registered_blocks = [
     POISE,
     NOVER,
     ENDCY,
+    META,
     END_COMMENTS,
 ]

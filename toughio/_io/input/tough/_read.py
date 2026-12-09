@@ -135,6 +135,31 @@ def read_buffer(
     except:
         raise ReadError(f"failed to parse line {fiter.count}.")
 
+    # META block after ENDCY (ignored by TOUGH)
+    if "META" in blocks:
+        blocks = tuple(block for block in blocks if block != "META")
+        pos, count = fiter.tell(), fiter.count
+
+        try:
+            line = fiter.next()
+            while not line.strip():
+                line = fiter.next()
+
+        except StopIteration:
+            line = ""
+
+        try:
+            if line.startswith("META"):
+                data = block_readers["META"].read(fiter)
+                block_readers["META"].update(parameters, data)
+
+            else:
+                # Not a META block, rewind for END COMMENTS
+                fiter.seek(pos, count - fiter.count)
+
+        except:
+            raise ReadError(f"failed to parse line {fiter.count}.")
+
     if blocks:
         end_comments = block_readers["END COMMENTS"].read(fiter)
         block_readers["END COMMENTS"].update(parameters, end_comments)

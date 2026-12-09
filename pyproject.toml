@@ -45,6 +45,8 @@ dependencies = [
     "pyvista-gridder >= 0.7.2",
     "psutil >= 5.0",
     "scipy",
+    "tomli >= 1.1.0; python_version < '3.11'",
+    "tomli-w >= 1.0.0",
     "tqdm",
 ]
 

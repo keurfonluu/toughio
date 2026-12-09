@@ -1,3 +1,5 @@
+import datetime
+
 import pytest
 import numpy as np
 import toughio
@@ -90,6 +92,94 @@ def test_end_comments(write_read, single, helpers):
     }
     parameters = write_read(parameters_ref)
     assert helpers.allclose(parameters_ref, parameters)
+
+
+@pytest.mark.parametrize("end_comments", [True, False])
+def test_meta(write_read, end_comments, helpers):
+    parameters_ref = {
+        "meta": {
+            "modeller": helpers.random_string(20),
+            "project": "site X: phase 2",
+            "my key": "a = b",  # space in key, equal sign in value
+            "empty": "",
+            "": "empty key",
+        },
+    }
+    if end_comments:
+        parameters_ref["end_comments"] = [helpers.random_string(80) for _ in range(3)]
+
+    parameters = write_read(parameters_ref)
+    assert helpers.allclose(parameters_ref, parameters)
+
+
+def test_meta_types(write_read):
+    parameters_ref = {
+        "meta": {
+            "text": "A. N. Other",
+            "int": 2,
+            "float": 0.15,
+            "float_int": 1.0,
+            "bool": True,
+            "list": [1, 2.5, "a"],
+            "nested_list": [[1, 2], [3]],
+            "array": np.array([10.0, 20.5, 30.0]),
+            "long_array": np.arange(50),  # written over several lines
+            "np_int": np.int64(7),
+            "str_int": "2",
+            "str_multiline": "line 1\nline 2",
+        },
+    }
+    if write_read.file_format != "json":
+        parameters_ref["meta"]["date"] = datetime.date(2026, 12, 8)
+
+    expected = {
+        **parameters_ref["meta"],
+        "array": [10.0, 20.5, 30.0],
+        "long_array": list(range(50)),
+        "np_int": 7,
+    }
+
+    parameters = write_read(parameters_ref)
+    assert parameters["meta"] == expected
+    for key, value in expected.items():
+        assert type(parameters["meta"][key]) is type(value)
+
+
+@pytest.mark.parametrize("record, error", [
+    ('modeller = "X"', None),
+    ("modeller = X", toughio.core.ReadError),  # unquoted string
+])
+def test_meta_before_endcy(write_read, record, error, helpers):
+    if write_read.file_format == "json":
+        pytest.skip("TOUGH format only")
+
+    kws = {"file_format": write_read.file_format, "free_format": write_read.free_format}
+    filename = helpers.tempdir("INFILE")
+    toughio.write_input(filename, {"times": [1.0, 2.0]}, **kws)
+
+    # Hand-edited file: META block before ENDCY
+    with open(filename) as f:
+        content = f.read()
+    with open(filename, "w") as f:
+        f.write(content.replace("ENDCY", f"META\n{record}\n\nENDCY"))
+
+    if error:
+        with pytest.raises(error):
+            toughio.read_input(filename, **kws)
+
+    else:
+        parameters = toughio.read_input(filename, **kws)
+        assert parameters["meta"] == {"modeller": "X"}
+        assert helpers.allclose(parameters["times"], [1.0, 2.0])
+
+
+@pytest.mark.parametrize("value", [None, {"a": 1}, [{"a": 1}], object()])
+def test_meta_invalid_value(write_read, value):
+    if write_read.file_format == "json":
+        pytest.skip("TOUGH format only")
+
+    with pytest.raises(TypeError):
+        write_read({"meta": {"key": value}})
 
 
 @pytest.mark.parametrize("t_steps,num_pvars", [

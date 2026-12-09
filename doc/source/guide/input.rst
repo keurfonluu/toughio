@@ -85,6 +85,7 @@ A TOUGH input file is defined as follows:
         "start": bool,
         "nover": bool,
         "array_dimensions": dict,
+        "meta": dict,
     }
 
 The equation-of-state (EOS, block MULTI) is defined by the keyword ``"eos"`` which accepts any of these values:
@@ -416,6 +417,37 @@ MINC parameters are defined in a separate dictionary from ``"meshmaker"`` by the
         "parameters": list[float],
         "volumes": list[float],
     }
+
+
+Metadata
+********
+
+User metadata (e.g., modeller, project, date) can be stored by the keyword ``"meta"`` as a dictionary of free-form keys and values:
+
+.. code-block:: python
+
+    parameters["meta"] = {
+        "modeller": "A. N. Other",
+        "version": 2,
+        "porosity": 0.15,
+        "depths": [10.0, 20.5],
+    }
+
+:func:`toughio.write_input` writes it in `TOML <https://toml.io>`__ format as a block META after ENDCY, which is ignored by TOUGH:
+
+.. code-block::
+
+    ENDCY----1----*----2----*----3----*----4----*----5----*----6----*----7----*----8
+    META ----1----*----2----*----3----*----4----*----5----*----6----*----7----*----8
+    modeller = "A. N. Other"
+    version = 2
+    porosity = 0.15
+    depths = [
+        10.0,
+        20.5,
+    ]
+
+The block ends at the first empty line. Values can be strings, integers, floating points, booleans, dates and lists (NumPy arrays are converted to lists), and are read back with their original type. ``None`` and dictionaries are not supported.
 
 
 TMVOC
