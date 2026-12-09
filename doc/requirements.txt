@@ -1,9 +1,0 @@
-pygmsh
-seaborn
-sphinx
-sphinx-argparse
-sphinx-gallery
-pydata-sphinx-theme
-sphinxcontrib-bibtex
-pybtex-apa-style
-sphinx_subfigure

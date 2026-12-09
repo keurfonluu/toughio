@@ -4,14 +4,14 @@ import os
 import pathlib
 from collections.abc import Callable, Sequence
 from io import TextIOWrapper
-from typing import Literal, Optional, TextIO
+from typing import Any, Literal, TextIO
 
 from ..._common import filetype_from_filename, register_format
 
 
 def read(
     filename: str | os.PathLike | TextIO,
-    file_format: Optional[
+    file_format: (
         Literal[
             "tough",
             "tough2",
@@ -24,9 +24,10 @@ def read(
             "itough2",
             "json",
         ]
-    ] = None,
-    **kwargs,
-):
+        | None
+    ) = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
     """
     Read TOUGH input file.
 
@@ -35,9 +36,14 @@ def read(
     filename : str | PathLike | TextIO
         Input file name or buffer.
     file_format : {'tough', 'tough2', 'tough3', 'tough4', 'toughreact', 'toughreact-flow', 'toughreact-solute', 'toughreact-chemical', 'itough2', 'json'}, optional
-        Input file format.
-    **kwargs, dict
-        Additional keyword arguments passed to the reader function.
+        Input file format. If omitted, infer it from the filename or use
+        ``"tough"`` for an open text file. Other text buffers require an
+        explicit format.
+
+    Other Parameters
+    ----------------
+    **kwargs
+        Additional keyword arguments passed to the selected reader.
 
     Returns
     -------
@@ -45,15 +51,15 @@ def read(
         TOUGH input parameters.
 
     """
-    file_format, simulator = _get_file_format_simulator(filename, file_format)
+    resolved_format, simulator = _get_file_format_simulator(filename, file_format)
 
-    return _reader_map[file_format](filename, simulator=simulator, **kwargs)
+    return _reader_map[resolved_format](filename, simulator=simulator, **kwargs)
 
 
 def write(
     filename: str | os.PathLike | TextIO,
-    parameters: dict,
-    file_format: Optional[
+    parameters: dict[str, Any],
+    file_format: (
         Literal[
             "tough",
             "tough2",
@@ -66,9 +72,10 @@ def write(
             "itough2",
             "json",
         ]
-    ] = None,
-    **kwargs,
-):
+        | None
+    ) = None,
+    **kwargs: Any,
+) -> None:
     """
     Write TOUGH input file.
 
@@ -79,27 +86,55 @@ def write(
     parameters : dict
         Parameters to export.
     file_format : {'tough', 'tough2', 'tough3', 'tough4', 'toughreact', 'toughreact-flow', 'toughreact-solute', 'toughreact-chemical', 'itough2', 'json'}, optional
-        Output file format.
-    **kwargs, dict
-        Additional keyword arguments passed to the writer function.
+        Output file format. If omitted, infer it from the filename or use
+        ``"tough"`` for an open text file. Other text buffers require an
+        explicit format.
+
+    Other Parameters
+    ----------------
+    **kwargs
+        Additional keyword arguments passed to the selected writer.
 
     """
-    file_format, simulator = _get_file_format_simulator(filename, file_format)
-    _writer_map[file_format](filename, parameters, simulator=simulator, **kwargs)
+    resolved_format, simulator = _get_file_format_simulator(filename, file_format)
+    _writer_map[resolved_format](filename, parameters, simulator=simulator, **kwargs)
 
 
 def _get_file_format_simulator(
-    filename: str | os.PathLike,
+    filename: str | os.PathLike | TextIO,
     file_format: str | None,
     default: str = "tough",
 ) -> tuple[str, str]:
-    """Get file format."""
-    if not file_format and not isinstance(filename, TextIOWrapper):
-        filename = pathlib.Path(filename).name
-        file_format = _filename_to_file_format.get(filename)
+    """
+    Resolve the input format and simulator.
 
+    Parameters
+    ----------
+    filename : str | PathLike | TextIO
+        File path or text buffer.
+    file_format : str or None
+        Explicitly requested format, or None to infer it.
+    default : str, optional
+        Format used when no filename or extension matches.
+
+    Returns
+    -------
+    tuple of str
+        Resolved format and simulator.
+
+    """
     if not file_format:
-        file_format = filetype_from_filename(filename, _extension_to_filetype, default)
+        if not isinstance(filename, TextIOWrapper):
+            if not isinstance(filename, (str, os.PathLike)):
+                raise TypeError("file_format must be specified for this text buffer")
+
+            filename = pathlib.Path(filename).name
+            file_format = _filename_to_file_format.get(filename)
+
+        if not file_format:
+            file_format = filetype_from_filename(
+                filename, _extension_to_filetype, default
+            )
 
     if not file_format:
         file_format = "tough"
@@ -110,8 +145,8 @@ def _get_file_format_simulator(
 def register(
     file_format: str,
     extensions: Sequence[str],
-    reader: Callable,
-    writer: Optional[Callable] = None,
+    reader: Callable[..., Any],
+    writer: Callable[..., Any] | None = None,
 ) -> None:
     """
     Register a new input format.
@@ -119,13 +154,13 @@ def register(
     Parameters
     ----------
     file_format : str
-        File format to register.
+        File format name.
     extensions : Sequence[str]
-        List of extensions to associate to the new format.
+        Extensions to associate with the format.
     reader : Callable
-        Read function.
+        Reader to register.
     writer : Callable, optional
-        Write function.
+        Writer to register.
 
     """
     register_format(
@@ -139,9 +174,9 @@ def register(
     )
 
 
-_extension_to_filetype = {}
-_reader_map = {}
-_writer_map = {}
+_extension_to_filetype: dict[str, str] = {}
+_reader_map: dict[str, Callable[..., Any]] = {}
+_writer_map: dict[str, Callable[..., Any]] = {}
 
 _filename_to_file_format = {
     "INFILE": "tough",

@@ -2,8 +2,8 @@
 exclude_paths:
   - '**/__init__.py'
   - 'samples/**'
-  - 'CODE_OF_CONDUCT.rst'
-  - 'CONTRIBUTING.rst'
+  - 'CODE_OF_CONDUCT.md'
+  - 'CONTRIBUTING.md'
   - 'paper/**'
   - '**/*.sh'
   - 'doc/source/conf.py'

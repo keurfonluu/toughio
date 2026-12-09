@@ -678,7 +678,7 @@ class WellTrajectory:
                     raise ValueError(
                         "could not initialize well trajectory from an origin points without wellhead material and inner radius"
                     )
-                
+
                 self._pipes = [
                     Pipe(
                         points=[
