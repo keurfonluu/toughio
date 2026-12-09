@@ -13,6 +13,7 @@ dependencies:
   - psutil=7.2.2
   - pyvista=0.49.1
   - scipy=1.18.1
+  - tomli-w=1.2.0
   - tqdm=4.70.1
   - vtk=9.4.2
   # testing / development (requirements-dev.txt)

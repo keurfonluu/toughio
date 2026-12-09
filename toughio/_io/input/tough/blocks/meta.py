@@ -1,8 +1,18 @@
 from __future__ import annotations
 
-from typing import TextIO
+from typing import Any, TextIO
+
+import numpy as np
+import tomli_w
 
 from .....core import DataBlock, FileIterator
+
+
+try:
+    import tomllib
+
+except ImportError:  # Python < 3.11
+    import tomli as tomllib
 
 
 class META(DataBlock):
@@ -10,7 +20,7 @@ class META(DataBlock):
     User metadata block.
 
     Written after ENDCY so that it is ignored by TOUGH.
-    Each record is a 'key: value' pair (split at the first colon).
+    Records are 'key = value' pairs in TOML format.
     Block ends at the first empty record or at the end of the file.
 
     """
@@ -27,43 +37,45 @@ class META(DataBlock):
 
     def _read(self, f: FileIterator | TextIO | str, *args, **kwargs) -> dict:
         """Read META block data."""
-        meta = {}
+        lines = []
 
         while True:
             try:
-                line = f.next().strip()
+                line = f.next()
 
             except StopIteration:
                 break
 
-            if not line:
+            if not line.strip():
                 break
 
-            key, sep, value = line.partition(":")
-            key = key.strip()
+            lines.append(line)
 
-            if not (sep and key):
-                raise ValueError(f"invalid META record '{line}'")
-
-            meta[key] = value.strip()
+        meta = tomllib.loads("".join(lines))
 
         return {"meta": meta} if meta else {}
 
     def _write(self, parameters: dict, *args, **kwargs) -> list[str]:
         """Write META block data."""
-        out = []
+        meta = {str(key): to_toml(value) for key, value in parameters["meta"].items()}
 
-        for key, value in parameters["meta"].items():
-            key = str(key).strip()
-            value = str(value).strip()
-
-            if not key or ":" in key or "\n" in key or "\n" in value:
-                raise ValueError(f"invalid META entry '{key}'")
-
-            out.append(f"{key}: {value}\n")
-
-        return out
+        return tomli_w.dumps(meta).splitlines(keepends=True)
 
     def _write_conditions(self, parameters: dict, *args, **kwargs) -> bool:
         """Check if META block should be written."""
         return bool(parameters.get("meta"))
+
+
+def to_toml(value: Any) -> Any:
+    """Convert a META value to a TOML serializable value."""
+    if isinstance(value, dict):
+        # Tables would be written with empty lines that end the block
+        raise TypeError("META values cannot be dictionaries")
+
+    if isinstance(value, (np.ndarray, np.generic)):
+        value = value.tolist()
+
+    if isinstance(value, (list, tuple)):
+        return [to_toml(v) for v in value]
+
+    return value
